@@ -53,3 +53,10 @@ language from `codebase-design`, extended with project-specific terms.
   requests carrying user data. CSP is the technical proof.
 - **PWA** — installable, offline-capable web app. Service worker caches
   build assets only, never user files.
+- **Hero** — the Hub-only page-top banner (ADR-0012): headline +
+  sub-headline (privacy promise) + an inline animated SVG illustration
+  (file → padlock → file). Removed the prior `.notice` from the Hub;
+  lives only on `/`.
+- **System-following theme** — a CSS-only light/dark theme driven by
+  the `prefers-color-scheme` media query (ADR-0012). No JS, no toggle,
+  no persistence; the OS preference wins. Sidesteps ADR-0010 entirely.

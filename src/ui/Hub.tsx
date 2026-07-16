@@ -40,13 +40,72 @@ const TOOLS: Tool[] = [
   },
 ];
 
+// Hero headline + sub-headline. Privacy copy corrected per ADR-0012 A4
+// (no false 'via WebAssembly' claim; v1 ships zero WASM per ADR-0005).
 export function Hub() {
   return (
     <main>
-      <div className="notice" style={{ marginBottom: '1.2rem' }}>
-        <strong>Your files never leave this browser.</strong> All processing happens locally
-        via WebAssembly / Canvas / pdf-lib. No server, no analytics, no upload.
-      </div>
+      <section className="hero" aria-labelledby="hero-title">
+        <div>
+          <h1 id="hero-title">
+            Your documents. <span className="accent">Processed locally.</span>
+          </h1>
+          <p>
+            Watermark, split, and convert images &amp; PDFs in your browser with
+            Canvas + pdf-lib. No server, no analytics, no upload — your files
+            never leave this device.
+          </p>
+        </div>
+        {/* Decorative animated SVG illustration (ADR-0012 A5 / B7).
+            Inline so no asset is bundled; aria-hidden because the
+            headline carries the meaning for screen readers. */}
+        <div className="hero-illustration" aria-hidden="true">
+          <svg
+            className="hero-svg"
+            viewBox="0 0 320 96"
+            role="img"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            {/* Left document */}
+            <g className="file">
+              <path d="M8 12 h28 l10 10 v54 a4 4 0 0 1 -4 4 h-34 a4 4 0 0 1 -4 -4 v-60 a4 4 0 0 1 4 -4 z" />
+              <path d="M36 12 v10 h10" className="file-fold" />
+              <line x1="14" y1="38" x2="40" y2="38" />
+              <line x1="14" y1="48" x2="40" y2="48" />
+              <line x1="14" y1="58" x2="32" y2="58" />
+            </g>
+            {/* Connector → padlock */}
+            <line className="connector" x1="58" y1="48" x2="128" y2="48" />
+            {/* Padlock (breathes via CSS keyframe, reduced-motion aware) */}
+            <g className="padlock">
+              <path
+                className="padlock-shackle"
+                d="M132 50 v-6 a20 20 0 0 1 40 0 v6"
+              />
+              <rect
+                className="padlock-body"
+                x="124"
+                y="50"
+                width="56"
+                height="36"
+                rx="4"
+              />
+              <circle className="padlock-keyhole" cx="152" cy="66" r="3.5" />
+            </g>
+            {/* Connector → right document */}
+            <line className="connector" x1="190" y1="48" x2="260" y2="48" />
+            {/* Right document (mirror) */}
+            <g className="file">
+              <path d="M262 12 h28 l10 10 v54 a4 4 0 0 1 -4 4 h-34 a4 4 0 0 1 -4 -4 v-60 a4 4 0 0 1 4 -4 z" />
+              <path d="M290 12 v10 h10" className="file-fold" />
+              <line x1="268" y1="38" x2="294" y2="38" />
+              <line x1="268" y1="48" x2="294" y2="48" />
+              <line x1="268" y1="58" x2="286" y2="58" />
+            </g>
+          </svg>
+        </div>
+      </section>
+
       <div className="hub-grid">
         {TOOLS.map((t) => (
           <Link to={t.to} className="hub-card" key={t.to}>

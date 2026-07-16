@@ -17,6 +17,7 @@ consequences.
 | 0009 | [Ink representation: versatile, target-agnostic watermark payload](ADR-0009-ink-representation.md) | 2026-07-16 | Accepted |
 | 0010 | [Settings persistence: tool params only, opt-in, localStorage](ADR-0010-settings-persistence.md) | 2026-07-16 | Accepted |
 | 0011 | [Testing: interface + golden snapshots + invariants](ADR-0011-testing-interface-golden-invariants.md) | 2026-07-16 | Accepted |
+| 0012 | [Hub hero + system-following light/dark theme](ADR-0012-hero-and-system-theme.md) | 2026-07-16 | Accepted |
 
 ### Decision tree (dependencies)
 
