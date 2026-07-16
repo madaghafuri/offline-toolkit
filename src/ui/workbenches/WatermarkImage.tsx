@@ -2,12 +2,12 @@ import { useState } from 'react';
 import { Dropzone } from '../Dropzone.tsx';
 import { FileList } from '../FileList.tsx';
 import { RememberToggle } from '../RememberToggle.tsx';
+import { WatermarkImagePreview } from '../WatermarkImagePreview.tsx';
 import { useToolkitWorker } from '../../lib/useToolkitWorker.ts';
 import { usePersistedParams } from '../../lib/useSettings.ts';
 import { downloadFile } from '../../lib/format.ts';
 import type { Ink, ImageInk, TextInk } from '../../modules/types.ts';
 import { hexToRgb } from '../../modules/types.ts';
-import { readFileAsDataURL } from '../../lib/format.ts';
 
 type InkKind = 'text' | 'image';
 
@@ -42,7 +42,6 @@ export function WatermarkImageWorkbench() {
   const [content, setContent] = useState('CONFIDENTIAL');
   const [imageBytes, setImageBytes] = useState<Uint8Array | null>(null);
   const [imageMime, setImageMime] = useState<'image/png' | 'image/jpeg'>('image/png');
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
 
   const toolkit = useToolkitWorker();
 
@@ -102,8 +101,6 @@ export function WatermarkImageWorkbench() {
         onDone: (r) => {
           if (r.kind === 'watermark') {
             downloadFile(r.output, r.output.name);
-            URL.revokeObjectURL(previewUrl ?? '');
-            readFileAsDataURL(r.output).then((u) => setPreviewUrl(u));
           }
         },
       },
@@ -237,10 +234,34 @@ export function WatermarkImageWorkbench() {
           {toolkit.error && <span className="error">Error: {toolkit.error}</span>}
         </div>
 
-        {previewUrl && (
-          <div className="preview">
-            <img src={previewUrl} alt="Watermarked output preview" />
-          </div>
+        {/* Live single-page preview (ADR-0008): renders the input
+            image + current ink params to a <canvas> so the user can
+            tune before running. Lighter than the deep Watermark
+            module's Raster adapter; tile mode is approximated. */}
+        {files[0] && (
+          <WatermarkImagePreview
+            file={files[0]}
+            params={
+              inkKind === 'text'
+                ? {
+                    kind: 'text',
+                    content,
+                    fontFamily,
+                    fontWeight: 700,
+                    fontSize,
+                    color,
+                    opacity,
+                    rotation,
+                  }
+                : {
+                    kind: 'image',
+                    bytes: imageBytes,
+                    opacity,
+                    rotation,
+                    scale: 0.2,
+                  }
+            }
+          />
         )}
       </div>
     </main>

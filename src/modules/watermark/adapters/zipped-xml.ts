@@ -34,10 +34,6 @@ const RELS = 'word/_rels/document.xml.rels';
 
 export async function watermarkDocx(input: File, ink: Ink): Promise<File> {
   validateInk(ink);
-  if (ink.kind !== 'text') {
-    throw new MalformedInkError('docx watermark supports text ink only at v1 (ADR-0001)');
-  }
-  const textInk = ink;
 
   const buf = await input.arrayBuffer();
   let zip: PizZip;
@@ -55,18 +51,52 @@ export async function watermarkDocx(input: File, ink: Ink): Promise<File> {
   while (zip.file(`word/header${headerIdx}.xml`)) headerIdx++;
   const headerName = `word/header${headerIdx}.xml`;
   const rId = pickRid(zip);
-  const hex = rgbToHex(textInk.color.r, textInk.color.g, textInk.color.b);
-  const opacityPct = Math.round(Math.max(0, Math.min(1, textInk.opacity)) * 100);
-  const headerXml = buildHeaderXml(textInk, hex, opacityPct);
+
+  let headerXml: string;
+  if (ink.kind === 'text') {
+    const hex = rgbToHex(ink.color.r, ink.color.g, ink.color.b);
+    const opacityPct = Math.round(Math.max(0, Math.min(1, ink.opacity)) * 100);
+    headerXml = buildTextHeaderXml(ink, hex, opacityPct);
+  } else {
+    // Image ink on docx (ADR-0009): embed the image as a media part
+    // and reference it from the header VML shape via <v:imagedata>.
+    const ext = ink.mimeType === 'image/jpeg' ? 'jpeg' : 'png';
+    let mediaIdx = 1;
+    while (zip.file(`word/media/image${mediaIdx}.${ext}`)) mediaIdx++;
+    const mediaName = `word/media/image${mediaIdx}.${ext}`;
+    zip.file(mediaName, ink.bytes);
+
+    // Relationship from the header to the image media part.
+    const imgRelType = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/image';
+    const imgRid = `rId${parseInt(rId.replace(/^rId/, ''), 10) + 1}`;
+    const opacityPct = Math.round(Math.max(0, Math.min(1, ink.opacity)) * 100);
+    headerXml = buildImageHeaderXml(imgRid, ext, opacityPct, ink.rotation, ink.scale);
+
+    // Add the image relationship to document.xml.rels.
+    const relsFile2 = zip.file(RELS);
+    const relsXml2 = relsFile2 ? relsFile2.asText() : `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="${NS.r}"></Relationships>`;
+    const imgRel = `<Relationship Id="${imgRid}" Type="${imgRelType}" Target="media/image${mediaIdx}.${ext}"/>`;
+    const updatedRels2 = relsXml2.replace('</Relationships>', `${imgRel}</Relationships>`);
+    zip.file(RELS, updatedRels2);
+
+    // Add content-type override for the image extension if missing.
+    const ctFile2 = zip.file(CONTENT_TYPES);
+    const ctXml2 = ctFile2 ? ctFile2.asText() : '';
+    if (ctXml2 && !ctXml2.includes(`Extension="${ext}"`)) {
+      const ct = ext === 'png' ? 'image/png' : 'image/jpeg';
+      const def = `<Default Extension="${ext}" ContentType="${ct}"/>`;
+      zip.file(CONTENT_TYPES, ctXml2.replace('</Types>', `${def}</Types>`));
+    }
+  }
   zip.file(headerName, headerXml);
 
-  // 2. Wire relationship in document.xml.rels.
+  // 2. Wire relationship in document.xml.rels (header reference).
   const relsFile = zip.file(RELS);
   const relsXml = relsFile ? relsFile.asText() : `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="${NS.r}"></Relationships>`;
   const updatedRels = addRel(relsXml, rId, headerName);
   zip.file(RELS, updatedRels);
 
-  // 3. Add content-type override.
+  // 3. Add content-type override for the header part.
   const ctFile = zip.file(CONTENT_TYPES);
   const ctXml = ctFile ? ctFile.asText() : '';
   if (!ctXml) throw new MalformedInkError(`${input.name} missing [Content_Types].xml`);
@@ -131,8 +161,17 @@ const HEADER_XML_TEMPLATE = (text: string, hex: string, opacityPct: number, rota
   `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:hdr xmlns:w="${NS.w}" xmlns:r="${NS.r}" xmlns:v="${NS.v}" xmlns:o="${NS.o}"><w:p><w:pPr><w:pStyle w:val="Header"/></w:pPr><w:r xmlns:w="${NS.w}"><w:rPr><w:noProof/></w:rPr><w:pict><v:shapetype id="_x0000_t75" coordsize="21600,21600" o:spt="136" adj="10800" path="m@7,l@8,m@5,21600l@8,21600e"><v:formulas><v:f eqn="sum #0 0 10800"/><v:f eqn="prod #0 2 3"/><v:f eqn="sum 21600 0 #1"/><v:f eqn="sum #0 0 10800"/><v:f eqn="prod #0 2 3"/><v:f eqn="sum 21600 0 #1"/><v:f eqn="sum #1 0 10800"/><v:f eqn="prod #1 2 3"/><v:f eqn="sum 21600 0 #5"/><v:f eqn="sum #1 0 10800"/><v:f eqn="sum #0 0 10800"/><v:f eqn="prod #0 2 3"/></v:formulas><v:path o:extrusionok="f" gradientshapeok="t" o:connecttype="custom" o:rect="m@4@0l@6@0l@6@2l@4@2e"/><v:textpath style="font-family:&quot;Arial&quot;;font-size:1pt" on="t" fitshape="t"/></v:shapetype><v:shape id="PowerPlusWaterMarkObject${Date.now()}" o:spid="_x0000_s2049" type="#_x0000_t75" fillcolor="#${hex}" stroked="f" style="position:absolute;margin-left:0;margin-top:0;width:480pt;height:120pt;rotation:${rotation};opacity:${opacityPct}%;z-index:-251654144;mso-position-horizontal:center;mso-position-horizontal-relative:margin;mso-position-vertical:center;mso-position-vertical-relative:margin"><v:textpath style="font-family:&quot;Arial&quot;;font-size:1pt" string="${escapeXml(text)}"/></v:shape></w:pict></w:r></w:p></w:hdr>`;
 
-function buildHeaderXml(ink: TextInk, hex: string, opacityPct: number): string {
+function buildTextHeaderXml(ink: TextInk, hex: string, opacityPct: number): string {
   return HEADER_XML_TEMPLATE(ink.content, hex, opacityPct, -ink.rotation);
+}
+
+// Image-ink header (ADR-0009): a VML shape with <v:imagedata>
+// referencing the embedded image media part via the relationship id.
+function buildImageHeaderXml(imgRid: string, _ext: string, opacityPct: number, rotation: number, scale: number): string {
+  const widthPt = Math.round(200 * scale);
+  const heightPt = Math.round(200 * scale);
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:hdr xmlns:w="${NS.w}" xmlns:r="${NS.r}" xmlns:v="${NS.v}" xmlns:o="${NS.o}"><w:p><w:pPr><w:pStyle w:val="Header"/></w:pPr><w:r><w:rPr><w:noProof/></w:rPr><w:pict><v:shape id="PowerPlusWaterMarkObject${Date.now()}" o:spid="_x0000_s2050" type="#_x0000_t75" stroked="f" style="position:absolute;margin-left:0;margin-top:0;width:${widthPt}pt;height:${heightPt}pt;rotation:${-rotation};opacity:${opacityPct}%;z-index:-251654144;mso-position-horizontal:center;mso-position-horizontal-relative:margin;mso-position-vertical:center;mso-position-vertical-relative:margin"><v:imagedata r:id="${imgRid}" o:title="watermark"/></v:shape></w:pict></w:r></w:p></w:hdr>`;
 }
 
 function escapeXml(s: string): string {

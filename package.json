@@ -16,6 +16,7 @@
     "check:all": "npm run typecheck && npm run test && npm run build && npm run lint:no-external-urls"
   },
   "dependencies": {
+    "fflate": "^0.8.3",
     "pdf-lib": "^1.17.1",
     "pizzip": "^3.1.8",
     "react": "^18.3.1",

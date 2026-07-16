@@ -1,6 +1,7 @@
 import { PDFDocument, StandardFonts, rgb, degrees } from 'pdf-lib';
 import type { Ink } from '../../types.ts';
 import { validateInk, resolvePosition, tilePlacements } from '../ink.ts';
+import { embedFont } from '../font-registry.ts';
 import { fileFromBytes } from '../../../lib/bytes.ts';
 
 // Watermark every page of a PDF with the given Ink (ADR-0009).
@@ -8,7 +9,14 @@ export async function watermarkPdf(input: File, ink: Ink): Promise<File> {
   validateInk(ink);
   const bytes = new Uint8Array(await input.arrayBuffer());
   const doc = await PDFDocument.load(bytes, { ignoreEncryption: true });
-  const font = await doc.embedFont(StandardFonts.HelveticaBold);
+
+  // FontRegistry (ADR-0009): resolve the ink's fontFamily to a
+  // pdf-lib StandardFont via the internal FontRegistry seam. Text
+  // ink uses the mapped font; image ink embeds a built-in placeholder
+  // (never used for drawing, kept non-null for simpler typing).
+  const font = ink.kind === 'text'
+    ? await embedFont(doc, ink.fontFamily, ink.fontWeight)
+    : await doc.embedFont(StandardFonts.Helvetica);
 
   let watermarkImg: Awaited<ReturnType<typeof doc.embedJpg>> | undefined;
   if (ink.kind === 'image') {

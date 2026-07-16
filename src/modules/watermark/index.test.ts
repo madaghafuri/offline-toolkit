@@ -156,9 +156,24 @@ describe('apply — docx target', () => {
     expect(doc).toContain('<w:headerReference');
   });
 
-  it('rejects image ink on docx with MalformedInkError', async () => {
-    const input = makeMinimalDocx('b.docx');
-    await expect(apply(input, IMAGE_INK)).rejects.toThrow(MalformedInkError);
+  it('image ink on docx: embeds a media part + image relationship (invariants)', async () => {
+    const input = makeMinimalDocx('img.docx');
+    const out = await apply(input, IMAGE_INK);
+    expect(out.name).toBe('img_watermarked.docx');
+    const zip = await loadDocx(out);
+    // 1. A media image part exists.
+    const mediaNames = Object.keys(zip.files).filter((n) => /^word\/media\/image\d+\./.test(n));
+    expect(mediaNames.length).toBeGreaterThanOrEqual(1);
+    // 2. An image relationship is recorded.
+    const relsFile = zip.file('word/_rels/document.xml.rels');
+    const rels = relsFile ? relsFile.asText() : '';
+    expect(rels).toMatch(/Type="[^"]*image"/);
+    // 3. <v:imagedata> present in the header.
+    const headerName = Object.keys(zip.files).find((n) => /word\/header\d+\.xml$/.test(n));
+    expect(headerName).toBeDefined();
+    const headerFile = zip.file(headerName!);
+    const header = headerFile ? headerFile.asText() : '';
+    expect(header).toContain('<v:imagedata');
   });
 
   it('throws MalformedInkError when input is not a valid docx', async () => {
