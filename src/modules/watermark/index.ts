@@ -6,17 +6,20 @@ import { watermarkPdf } from './adapters/pdf-adapter.ts';
 import { watermarkDocx } from './adapters/zipped-xml.ts';
 import { watermarkRaster } from './adapters/raster.ts';
 
+// Public surface of the Watermark module (ADR-0006):
+//   - apply(input, ink) is the *only* function a caller crosses.
+//   - Ink is the target-agnostic payload (ADR-0009).
+//   - MalformedInkError / UnsupportedTargetError are the typed errors
+//     callers may catch.
+// The three adapters (watermarkPdf / watermarkDocx / watermarkRaster),
+// validateInk, resolvePosition, tilePlacements, and _testSetRasterBackend
+// are internal seams — private to this module's implementation. They are
+// NOT re-exported here; reaching them from outside defeats the module's
+// depth (ADR-0006 deletion test) and breaks the "interface = test surface"
+// rule (ADR-0011).
 export type { Ink } from '../types.ts';
-export { hexToRgb } from '../types.ts';
-export { validateInk, MalformedInkError, UnsupportedTargetError };
-export { watermarkPdf, watermarkDocx, watermarkRaster };
+export { MalformedInkError, UnsupportedTargetError };
 
-// Internal-seam access for the module's own tests (ADR-0011). Not for
-// external callers — those reach the module via `apply` only.
-export { _testSetRasterBackend } from './adapters/raster.ts';
-
-// Public seam (ADR-0006): one function, MIME-dispatched.
-// Caller passes any file + an Ink; the module picks the adapter.
 export async function apply(input: File, ink: Ink): Promise<File> {
   validateInk(ink);
   const target = sniff(input);

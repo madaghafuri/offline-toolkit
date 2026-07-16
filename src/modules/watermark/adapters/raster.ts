@@ -60,12 +60,6 @@ function getBackend(): RasterBackend {
   return platformBackend;
 }
 
-// Internal seam — used by Watermark module internal tests to swap the
-// platform backend. NOT part of the public apply interface.
-export const _testSetRasterBackend: (b: RasterBackend | null) => void = (b) => {
-  backend = b;
-};
-
 export async function watermarkRaster(input: File, ink: Ink): Promise<File> {
   validateInk(ink);
   const mime = (input.type || 'image/png').toLowerCase();
