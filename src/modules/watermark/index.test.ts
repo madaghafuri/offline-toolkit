@@ -167,6 +167,17 @@ describe('apply — docx target', () => {
     const wrong = fileFromBytes(new Uint8Array(0), 'c.docx', 'application/octet-stream');
     await expect(apply(wrong, TEXT_INK)).rejects.toThrow(MalformedInkError);
   });
+
+  // Golden-file snapshot (ADR-0011): the resulting zip's entry name
+  // list is deterministic. Regenerate deliberately with `npm run
+  // test:update` when the docx watermark output intentionally changes.
+  it('snapshot: docx output zip entry names are stable (golden measure)', async () => {
+    const input = makeMinimalDocx('golden.docx');
+    const out = await apply(input, TEXT_INK);
+    const zip = await loadDocx(out);
+    const names = Object.keys(zip.files).sort();
+    await expect(names).toMatchFileSnapshot('__snapshots__/docx-zip-entries.snap');
+  });
 });
 
 // ---------- apply: dispatcher ----------

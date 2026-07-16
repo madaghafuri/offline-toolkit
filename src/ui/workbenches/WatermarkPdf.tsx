@@ -1,40 +1,49 @@
 import { useState } from 'react';
 import { Dropzone } from '../Dropzone.tsx';
 import { FileList } from '../FileList.tsx';
+import { RememberToggle } from '../RememberToggle.tsx';
 import { useToolkitWorker } from '../../lib/useToolkitWorker.ts';
+import { usePersistedParams } from '../../lib/useSettings.ts';
 import { downloadFile } from '../../lib/format.ts';
 import type { Ink, ImageInk, TextInk } from '../../modules/types.ts';
 import { hexToRgb } from '../../modules/types.ts';
 
 type InkKind = 'text' | 'image';
 
-const COMMON: Omit<TextInk, 'kind'> = {
-  content: 'CONFIDENTIAL',
+// Persisted styling knobs (ADR-0010). Per ADR-0010, the watermark
+// *content text* is deliberately excluded.
+interface PersistedParams {
+  inkKind: InkKind;
+  fontFamily: string;
+  fontSize: number;
+  color: string;
+  opacity: number;
+  rotation: number;
+  tile: 'none' | 'diagonalRepeat' | 'gridRepeat';
+}
+
+const DEFAULT_PARAMS: PersistedParams = {
+  inkKind: 'text',
   fontFamily: 'Arial',
-  fontWeight: 700,
   fontSize: 36,
-  color: { r: 204, g: 34, b: 34 },
+  color: '#cc2222',
   opacity: 0.5,
   rotation: -45,
-  position: { kind: 'preset', preset: 'center' },
-  padding: 24,
   tile: 'none',
 };
 
 export function WatermarkPdfWorkbench() {
   const [file, setFile] = useState<File | null>(null);
-  const [inkKind, setInkKind] = useState<InkKind>('text');
-  const [content, setContent] = useState(COMMON.content);
-  const [fontFamily, setFontFamily] = useState(COMMON.fontFamily);
-  const [fontSize, setFontSize] = useState(COMMON.fontSize);
-  const [color, setColor] = useState('#cc2222');
-  const [opacity, setOpacity] = useState(COMMON.opacity);
-  const [rotation, setRotation] = useState(COMMON.rotation);
-  const [tile, setTile] = useState<'none' | 'diagonalRepeat' | 'gridRepeat'>('none');
+  const [params, setParams] = usePersistedParams<PersistedParams>('watermark-pdf', DEFAULT_PARAMS);
+  const { inkKind, fontFamily, fontSize, color, opacity, rotation, tile } = params;
+  // content is NOT persisted (ADR-0010).
+  const [content, setContent] = useState('CONFIDENTIAL');
   const [imageBytes, setImageBytes] = useState<Uint8Array | null>(null);
   const [imageMime, setImageMime] = useState<'image/png' | 'image/jpeg'>('image/png');
 
   const toolkit = useToolkitWorker();
+
+  const set = (patch: Partial<PersistedParams>) => setParams({ ...params, ...patch });
 
   function buildInk(): Ink {
     if (inkKind === 'text') {
@@ -109,7 +118,7 @@ export function WatermarkPdfWorkbench() {
           <h2>Ink</h2>
           <div className="row">
             <label>Kind</label>
-            <select value={inkKind} onChange={(e) => setInkKind(e.target.value as InkKind)}>
+            <select value={inkKind} onChange={(e) => set({ inkKind: e.target.value as InkKind })}>
               <option value="text">Text</option>
               <option value="image">Image stamp</option>
             </select>
@@ -123,7 +132,7 @@ export function WatermarkPdfWorkbench() {
               <div className="grid2">
                 <div className="row">
                   <label>Font</label>
-                  <select value={fontFamily} onChange={(e) => setFontFamily(e.target.value)}>
+                  <select value={fontFamily} onChange={(e) => set({ fontFamily: e.target.value })}>
                     <option>Arial</option>
                     <option>Helvetica</option>
                     <option>Times New Roman</option>
@@ -137,7 +146,7 @@ export function WatermarkPdfWorkbench() {
                     value={fontSize}
                     min={4}
                     max={200}
-                    onChange={(e) => setFontSize(parseInt(e.target.value, 10) || 36)}
+                    onChange={(e) => set({ fontSize: parseInt(e.target.value, 10) || 36 })}
                   />
                 </div>
                 <div className="row">
@@ -145,12 +154,12 @@ export function WatermarkPdfWorkbench() {
                   <input
                     type="color"
                     value={color}
-                    onChange={(e) => setColor(e.target.value)}
+                    onChange={(e) => set({ color: e.target.value })}
                   />
                 </div>
                 <div className="row">
                   <label>Tile</label>
-                  <select value={tile} onChange={(e) => setTile(e.target.value as typeof tile)}>
+                  <select value={tile} onChange={(e) => set({ tile: e.target.value as typeof tile })}>
                     <option value="none">None</option>
                     <option value="diagonalRepeat">Diagonal repeat</option>
                     <option value="gridRepeat">Grid repeat</option>
@@ -177,7 +186,7 @@ export function WatermarkPdfWorkbench() {
                 max={1}
                 step={0.05}
                 value={opacity}
-                onChange={(e) => setOpacity(parseFloat(e.target.value))}
+                onChange={(e) => set({ opacity: parseFloat(e.target.value) })}
               />
             </div>
             <div className="row">
@@ -188,9 +197,12 @@ export function WatermarkPdfWorkbench() {
                 max={180}
                 step={1}
                 value={rotation}
-                onChange={(e) => setRotation(parseInt(e.target.value, 10))}
+                onChange={(e) => set({ rotation: parseInt(e.target.value, 10) })}
               />
             </div>
+          </div>
+          <div className="row">
+            <RememberToggle />
           </div>
         </div>
 

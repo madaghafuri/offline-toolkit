@@ -1,4 +1,25 @@
 import { Link } from 'react-router-dom';
+import { clearAll, getSettings } from '../lib/settings.ts';
+
+// "Clear remembered settings" affordance (ADR-0010). Only shown when
+// the user has previously opted in, so the hub stays quiet by default.
+function ClearSettingsButton() {
+  const enabled = getSettings().enabled;
+  if (!enabled) return null;
+  return (
+    <button
+      className="danger"
+      type="button"
+      onClick={() => {
+        clearAll();
+        window.location.reload();
+      }}
+      style={{ marginTop: '1.2rem' }}
+    >
+      Clear remembered settings
+    </button>
+  );
+}
 
 interface Tool {
   to: string;
@@ -115,6 +136,8 @@ export function Hub() {
           </Link>
         ))}
       </div>
+
+      <ClearSettingsButton />
     </main>
   );
 }

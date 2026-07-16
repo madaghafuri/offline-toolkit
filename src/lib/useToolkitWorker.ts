@@ -30,6 +30,9 @@ export function useToolkitWorker() {
     err: (e: string) => void;
     progress: (p: Progress) => void;
   } | null>(null);
+  // Separate slot for the page-count probe so it never collides with a
+  // concurrent `run` (ADR-0005/0007: keep pdf-lib off the main thread).
+  const probeRef = useRef<{ id: number; cb: (n: number) => void; err: (e: string) => void } | null>(null);
 
   const [state, setState] = useState<ToolkitRunState>({
     running: false,
@@ -42,6 +45,22 @@ export function useToolkitWorker() {
     workerRef.current = new ToolkitWorker();
     workerRef.current.onmessage = (e: MessageEvent) => {
       const data = e.data;
+
+      // Page-count probe path (separate from `run`).
+      if (data.ok && data.kind === 'pdfPageCount') {
+        const probe = probeRef.current;
+        if (probe && data.id === probe.id) {
+          probe.cb(data.pageCount);
+          probeRef.current = null;
+        }
+        return;
+      }
+      if (!data.ok && probeRef.current && data.id === probeRef.current.id) {
+        probeRef.current.err(data.error);
+        probeRef.current = null;
+        return;
+      }
+
       const pending = pendingRef.current;
       if (!pending || data.id !== pending.id) return;
 
@@ -103,5 +122,18 @@ export function useToolkitWorker() {
     setState({ running: false, progress: null, result: null, error: null });
   }, []);
 
-  return { ...state, run, reset };
+  // One-shot page-count probe (routed through the worker so pdf-lib
+  // stays off the main thread — ADR-0005/0007 review gap).
+  const pdfPageCount = useCallback(
+    (input: File, handlers: { onDone: (n: number) => void; onError?: (e: string) => void }) => {
+      if (!workerRef.current) return;
+      const id = idRef.current++;
+      probeRef.current = { id, cb: handlers.onDone, err: handlers.onError ?? (() => {}) };
+      const port = workerRef.current as unknown as Worker & { postMessage(m: unknown): void };
+      port?.postMessage({ id, kind: 'pdfPageCount', input });
+    },
+    [],
+  );
+
+  return { ...state, run, reset, pdfPageCount };
 }

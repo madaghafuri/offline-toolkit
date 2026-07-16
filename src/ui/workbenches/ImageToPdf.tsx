@@ -1,15 +1,25 @@
 import { useState } from 'react';
 import { Dropzone } from '../Dropzone.tsx';
 import { FileList } from '../FileList.tsx';
+import { RememberToggle } from '../RememberToggle.tsx';
 import { useToolkitWorker } from '../../lib/useToolkitWorker.ts';
+import { usePersistedParams } from '../../lib/useSettings.ts';
 import { downloadFile } from '../../lib/format.ts';
 import type { PageSpec } from '../../modules/types.ts';
 
+// Persisted shape (ADR-0010): only UI layout knobs, no file bytes.
+interface PersistedParams {
+  page: 'a4' | 'letter' | 'fit';
+  orientation: 'portrait' | 'landscape' | 'auto';
+  margin: number;
+}
+
+const DEFAULT_PARAMS: PersistedParams = { page: 'a4', orientation: 'auto', margin: 20 };
+
 export function ImageToPdfWorkbench() {
   const [files, setFiles] = useState<File[]>([]);
-  const [page, setPage] = useState<'a4' | 'letter' | 'fit'>('a4');
-  const [orientation, setOrientation] = useState<'portrait' | 'landscape' | 'auto'>('auto');
-  const [margin, setMargin] = useState(20);
+  const [params, setParams] = usePersistedParams<PersistedParams>('image-to-pdf', DEFAULT_PARAMS);
+  const { page, orientation, margin } = params;
   const [output, setOutput] = useState<File | null>(null);
 
   const toolkit = useToolkitWorker();
@@ -51,7 +61,7 @@ export function ImageToPdfWorkbench() {
           <div className="grid2">
             <div className="row">
               <label>Page size</label>
-              <select value={page} onChange={(e) => setPage(e.target.value as typeof page)}>
+              <select value={page} onChange={(e) => setParams({ ...params, page: e.target.value as typeof page })}>
                 <option value="a4">A4</option>
                 <option value="letter">Letter</option>
                 <option value="fit">Fit to image</option>
@@ -61,7 +71,7 @@ export function ImageToPdfWorkbench() {
               <label>Orientation</label>
               <select
                 value={orientation}
-                onChange={(e) => setOrientation(e.target.value as typeof orientation)}
+                onChange={(e) => setParams({ ...params, orientation: e.target.value as typeof orientation })}
                 disabled={page === 'fit'}
               >
                 <option value="auto">Auto (match image)</option>
@@ -77,9 +87,12 @@ export function ImageToPdfWorkbench() {
               min={0}
               max={80}
               value={margin}
-              onChange={(e) => setMargin(parseInt(e.target.value, 10))}
+              onChange={(e) => setParams({ ...params, margin: parseInt(e.target.value, 10) })}
               disabled={page === 'fit'}
             />
+          </div>
+          <div className="row">
+            <RememberToggle />
           </div>
         </div>
 

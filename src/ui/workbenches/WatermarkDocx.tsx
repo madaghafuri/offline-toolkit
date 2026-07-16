@@ -1,20 +1,39 @@
 import { useState } from 'react';
 import { Dropzone } from '../Dropzone.tsx';
 import { FileList } from '../FileList.tsx';
+import { RememberToggle } from '../RememberToggle.tsx';
 import { useToolkitWorker } from '../../lib/useToolkitWorker.ts';
+import { usePersistedParams } from '../../lib/useSettings.ts';
 import { downloadFile } from '../../lib/format.ts';
 import type { Ink, TextInk } from '../../modules/types.ts';
 import { hexToRgb } from '../../modules/types.ts';
 
+// Persisted styling knobs (ADR-0010). Per ADR-0010, watermark
+// *content text* is deliberately excluded.
+interface PersistedParams {
+  color: string;
+  opacity: number;
+  rotation: number;
+  fontSize: number;
+}
+
+const DEFAULT_PARAMS: PersistedParams = {
+  color: '#cccccc',
+  opacity: 0.5,
+  rotation: -45,
+  fontSize: 48,
+};
+
 export function WatermarkDocxWorkbench() {
   const [file, setFile] = useState<File | null>(null);
+  const [params, setParams] = usePersistedParams<PersistedParams>('watermark-docx', DEFAULT_PARAMS);
+  const { color, opacity, rotation, fontSize } = params;
+  // content is NOT persisted (ADR-0010).
   const [content, setContent] = useState('CONFIDENTIAL');
-  const [color, setColor] = useState('#cccccc');
-  const [opacity, setOpacity] = useState(0.5);
-  const [rotation, setRotation] = useState(-45);
-  const [fontSize, setFontSize] = useState(48);
 
   const toolkit = useToolkitWorker();
+
+  const set = (patch: Partial<PersistedParams>) => setParams({ ...params, ...patch });
 
   function buildInk(): Ink {
     const ink: TextInk = {
@@ -72,7 +91,7 @@ export function WatermarkDocxWorkbench() {
               <input
                 type="color"
                 value={color}
-                onChange={(e) => setColor(e.target.value)}
+                onChange={(e) => set({ color: e.target.value })}
               />
             </div>
             <div className="row">
@@ -82,7 +101,7 @@ export function WatermarkDocxWorkbench() {
                 value={fontSize}
                 min={8}
                 max={200}
-                onChange={(e) => setFontSize(parseInt(e.target.value, 10) || 48)}
+                onChange={(e) => set({ fontSize: parseInt(e.target.value, 10) || 48 })}
               />
             </div>
             <div className="row">
@@ -93,7 +112,7 @@ export function WatermarkDocxWorkbench() {
                 max={1}
                 step={0.05}
                 value={opacity}
-                onChange={(e) => setOpacity(parseFloat(e.target.value))}
+                onChange={(e) => set({ opacity: parseFloat(e.target.value) })}
               />
             </div>
             <div className="row">
@@ -104,9 +123,12 @@ export function WatermarkDocxWorkbench() {
                 max={180}
                 step={1}
                 value={rotation}
-                onChange={(e) => setRotation(parseInt(e.target.value, 10))}
+                onChange={(e) => set({ rotation: parseInt(e.target.value, 10) })}
               />
             </div>
+          </div>
+          <div className="row">
+            <RememberToggle />
           </div>
         </div>
 

@@ -5,8 +5,14 @@ import { ParseSpecError } from '../errors.ts';
 import type { SplitSpec } from '../types.ts';
 import { fileFromBytes } from '../../lib/bytes.ts';
 
+// Deterministic timestamps so output byte counts are reproducible across
+// runs — ADR-0011's golden-file discipline depends on this.
+const FIXED_DATE = new Date(0);
+
 async function makePdf(pages: number): Promise<File> {
   const doc = await PDFDocument.create();
+  doc.setCreationDate(FIXED_DATE);
+  doc.setModificationDate(FIXED_DATE);
   for (let i = 0; i < pages; i++) {
     const p = doc.addPage([100, 100]);
     p.drawText(`page ${i + 1}`, { x: 10, y: 80, size: 8 });
@@ -58,6 +64,22 @@ describe('split', () => {
     const total = counts.reduce((a, b) => a + b, 0);
     expect(total).toBe(sumPages(parseRanges(spec)));
     // Sum of output page counts == total pages across all ranges.
+  });
+
+  // Golden-file snapshot (ADR-0011): a content-derived measure of each
+  // output (page count + page dimensions) is deterministic regardless of
+  // pdf-lib's date stamps. Regenerate deliberately with `npm run
+  // test:update` when the output intentionally changes.
+  it('snapshot: output page geometry is stable (golden measure)', async () => {
+    const input = await makePdf(5);
+    const outputs = await split(input, { ranges: ['1-2', '4'] });
+    const measures = await Promise.all(
+      outputs.map(async (f) => {
+        const doc = await PDFDocument.load(await f.arrayBuffer());
+        return doc.getPages().map((p) => [p.getWidth(), p.getHeight()]);
+      }),
+    );
+    await expect(measures).toMatchFileSnapshot('__snapshots__/split-page-geometry.snap');
   });
 
   it('emits files named with source base and page range', async () => {

@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { Dropzone } from '../Dropzone.tsx';
 import { FileList } from '../FileList.tsx';
+import { RememberToggle } from '../RememberToggle.tsx';
 import { useToolkitWorker } from '../../lib/useToolkitWorker.ts';
+import { usePersistedParams } from '../../lib/useSettings.ts';
 import { downloadFile } from '../../lib/format.ts';
 import type { Ink, ImageInk, TextInk } from '../../modules/types.ts';
 import { hexToRgb } from '../../modules/types.ts';
@@ -9,21 +11,43 @@ import { readFileAsDataURL } from '../../lib/format.ts';
 
 type InkKind = 'text' | 'image';
 
+// Persisted styling knobs (ADR-0010). Per ADR-0010, the watermark
+// *content text* is deliberately excluded — only the styling/sizing
+// survives so it can be applied to a different file next time.
+interface PersistedParams {
+  inkKind: InkKind;
+  fontFamily: string;
+  fontSize: number;
+  color: string;
+  opacity: number;
+  rotation: number;
+  tile: 'none' | 'diagonalRepeat' | 'gridRepeat';
+}
+
+const DEFAULT_PARAMS: PersistedParams = {
+  inkKind: 'text',
+  fontFamily: 'Arial',
+  fontSize: 48,
+  color: '#cc2222',
+  opacity: 0.5,
+  rotation: -45,
+  tile: 'none',
+};
+
 export function WatermarkImageWorkbench() {
   const [files, setFiles] = useState<File[]>([]);
-  const [inkKind, setInkKind] = useState<InkKind>('text');
+  const [params, setParams] = usePersistedParams<PersistedParams>('watermark-image', DEFAULT_PARAMS);
+  const { inkKind, fontFamily, fontSize, color, opacity, rotation, tile } = params;
+  // content is NOT persisted (ADR-0010).
   const [content, setContent] = useState('CONFIDENTIAL');
-  const [fontFamily, setFontFamily] = useState('Arial');
-  const [fontSize, setFontSize] = useState(48);
-  const [color, setColor] = useState('#cc2222');
-  const [opacity, setOpacity] = useState(0.5);
-  const [rotation, setRotation] = useState(-45);
-  const [tile, setTile] = useState<'none' | 'diagonalRepeat' | 'gridRepeat'>('none');
   const [imageBytes, setImageBytes] = useState<Uint8Array | null>(null);
   const [imageMime, setImageMime] = useState<'image/png' | 'image/jpeg'>('image/png');
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
 
   const toolkit = useToolkitWorker();
+
+  // Local setters that merge into the persisted shape.
+  const set = (patch: Partial<PersistedParams>) => setParams({ ...params, ...patch });
 
   function buildInk(): Ink {
     if (inkKind === 'text') {
@@ -108,7 +132,7 @@ export function WatermarkImageWorkbench() {
           <h2>Ink</h2>
           <div className="row">
             <label>Kind</label>
-            <select value={inkKind} onChange={(e) => setInkKind(e.target.value as InkKind)}>
+            <select value={inkKind} onChange={(e) => set({ inkKind: e.target.value as InkKind })}>
               <option value="text">Text</option>
               <option value="image">Image stamp</option>
             </select>
@@ -122,7 +146,7 @@ export function WatermarkImageWorkbench() {
               <div className="grid2">
                 <div className="row">
                   <label>Font</label>
-                  <select value={fontFamily} onChange={(e) => setFontFamily(e.target.value)}>
+                  <select value={fontFamily} onChange={(e) => set({ fontFamily: e.target.value })}>
                     <option>Arial</option>
                     <option>Inter</option>
                     <option>Helvetica</option>
@@ -137,7 +161,7 @@ export function WatermarkImageWorkbench() {
                     value={fontSize}
                     min={4}
                     max={400}
-                    onChange={(e) => setFontSize(parseInt(e.target.value, 10) || 48)}
+                    onChange={(e) => set({ fontSize: parseInt(e.target.value, 10) || 48 })}
                   />
                 </div>
                 <div className="row">
@@ -145,12 +169,12 @@ export function WatermarkImageWorkbench() {
                   <input
                     type="color"
                     value={color}
-                    onChange={(e) => setColor(e.target.value)}
+                    onChange={(e) => set({ color: e.target.value })}
                   />
                 </div>
                 <div className="row">
                   <label>Tile</label>
-                  <select value={tile} onChange={(e) => setTile(e.target.value as typeof tile)}>
+                  <select value={tile} onChange={(e) => set({ tile: e.target.value as typeof tile })}>
                     <option value="none">None</option>
                     <option value="diagonalRepeat">Diagonal</option>
                     <option value="gridRepeat">Grid</option>
@@ -177,7 +201,7 @@ export function WatermarkImageWorkbench() {
                 max={1}
                 step={0.05}
                 value={opacity}
-                onChange={(e) => setOpacity(parseFloat(e.target.value))}
+                onChange={(e) => set({ opacity: parseFloat(e.target.value) })}
               />
             </div>
             <div className="row">
@@ -188,9 +212,12 @@ export function WatermarkImageWorkbench() {
                 max={180}
                 step={1}
                 value={rotation}
-                onChange={(e) => setRotation(parseInt(e.target.value, 10))}
+                onChange={(e) => set({ rotation: parseInt(e.target.value, 10) })}
               />
             </div>
+          </div>
+          <div className="row">
+            <RememberToggle />
           </div>
         </div>
 

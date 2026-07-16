@@ -1,0 +1,26 @@
+# Cloudflare Pages project configuration (ADR-0004).
+#
+# Serves the static `dist/` output only. Per ADR-0002/0004, Functions
+# and Workers are explicitly disabled — no runtime server, no edge
+# compute. User data never transits Cloudflare's network for
+# processing; only build assets are served from the CDN.
+#
+# Deploy: `npx wrangler pages deploy dist --project-name offline-toolkit`
+
+name = "offline-toolkit"
+compatibility_date = "2026-07-16"
+pages_build_output_dir = "dist"
+
+# ADR-0004 hard requirement: Functions explicitly disabled. There must
+# be no `functions/` directory, and no routes that invoke Workers.
+# The `pages_build_output_dir` above points only at the static build.
+
+# Security headers reinforcing ADR-0003's CSP. The CSP meta tag in
+# index.html is the load-bearing directive; these headers are a
+# belt-and-braces layer for browsers that prefer headers over meta.
+[headers]
+  # Strict CSP (mirrors index.html's <meta> tag per ADR-0003).
+  "Content-Security-Policy" = "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self'; connect-src 'none'; manifest-src 'self'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'"
+  "X-Content-Type-Options" = "nosniff"
+  "Referrer-Policy" = "no-referrer"
+  "Permissions-Policy" = "geolocation=(), microphone=(), camera=()"

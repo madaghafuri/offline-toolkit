@@ -1,26 +1,35 @@
 import { useState } from 'react';
-import { PDFDocument } from 'pdf-lib';
 import { Dropzone } from '../Dropzone.tsx';
 import { FileList } from '../FileList.tsx';
+import { RememberToggle } from '../RememberToggle.tsx';
 import { useToolkitWorker } from '../../lib/useToolkitWorker.ts';
+import { usePersistedParams } from '../../lib/useSettings.ts';
 import { downloadFile } from '../../lib/format.ts';
 import type { SplitSpec } from '../../modules/types.ts';
+
+// Persisted: the ranges template string (ADR-0010 calls this a "ranges
+// pattern"; it's just the user's reusable text, not file content).
+const DEFAULT_RANGES = '1-1';
 
 export function SplitPdfWorkbench() {
   const [file, setFile] = useState<File | null>(null);
   const [pages, setPages] = useState(0);
-  const [rangesText, setRangesText] = useState('1-1');
+  const [rangesText, setRangesText] = usePersistedParams<string>('split-pdf', DEFAULT_RANGES);
   const [outputs, setOutputs] = useState<File[]>([]);
 
   const toolkit = useToolkitWorker();
 
-  async function onLoad(f: File) {
+  function onLoad(f: File) {
     setFile(f);
     setOutputs([]);
-    const bytes = new Uint8Array(await f.arrayBuffer());
-    const doc = await PDFDocument.load(bytes, { ignoreEncryption: true });
-    setPages(doc.getPageCount());
-    setRangesText(`1-${Math.min(doc.getPageCount(), 1)}`);
+    toolkit.pdfPageCount(f, {
+      onDone: (n) => {
+        setPages(n);
+        // If the persisted template references more pages than exist,
+        // fall back to a sane default for this document.
+        if (!rangesText.trim()) setRangesText(`1-${Math.min(n, 1)}`);
+      },
+    });
   }
 
   function parseRanges(s: string): string[] {
@@ -71,6 +80,9 @@ export function SplitPdfWorkbench() {
                 rows={3}
                 style={{ width: '100%', fontFamily: 'ui-monospace, monospace' }}
               />
+            </div>
+            <div className="row">
+              <RememberToggle />
             </div>
           </div>
         )}
