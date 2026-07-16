@@ -1,7 +1,8 @@
 import { PDFDocument } from 'pdf-lib';
 import { ParseSpecError } from '../errors.ts';
 import type { SplitSpec } from '../types.ts';
-import { fileFromBytes } from '../../lib/bytes.ts';
+import type { StorageSink } from '../../lib/storage-sink.ts';
+import { MemorySink } from '../../lib/storage-sink.ts';
 
 export type { SplitSpec } from '../types.ts';
 
@@ -38,6 +39,10 @@ export interface SplitProgress {
 
 export interface SplitOptions {
   onProgress?: (p: SplitProgress) => void;
+  // Internal sink (ADR-0007). Defaults to MemorySink; the worker host
+  // may inject OpfsSink for large files. The public seam (input: File,
+  // output: File[]) is unchanged — the sink is an internal capability.
+  sink?: StorageSink;
 }
 
 // Public seam: take a File, produce one output File per range (ADR-0006).
@@ -46,7 +51,8 @@ export interface SplitOptions {
 // (each range is pairwise disjoint by spec; ranges may overlap and that's fine).
 export async function split(input: File, spec: SplitSpec, opts: SplitOptions = {}): Promise<File[]> {
   const ranges = parseRanges(spec);
-  const bytes = new Uint8Array(await input.arrayBuffer());
+  const sink = opts.sink ?? new MemorySink();
+  const bytes = await sink.readAll(input);
   const src = await PDFDocument.load(bytes, { ignoreEncryption: true });
 
   const total = src.getPageCount();
@@ -63,7 +69,7 @@ export async function split(input: File, spec: SplitSpec, opts: SplitOptions = {
     for (const p of copied) out.addPage(p);
     const data = await out.save();
     outputs.push(
-      fileFromBytes(data, makeSplitName(input.name, start + 1, end + 1), 'application/pdf'),
+      await sink.writeAll(data, makeSplitName(input.name, start + 1, end + 1), 'application/pdf'),
     );
     done++;
     opts.onProgress?.({ done, total: ranges.length });

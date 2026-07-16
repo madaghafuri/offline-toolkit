@@ -30,6 +30,9 @@ const html = readFileSync(indexHtml, 'utf8');
 // Match <script ... src="/..."> and <link ... href="/..."> for same-origin
 // assets (anything that resolves to a file in dist/, e.g. /assets/...
 // or /index.css at the root). User-data blobs (blob:/data:) are skipped.
+// SRI applies only to <script> and <link rel="stylesheet"/"preload"> —
+// browsers ignore `integrity` on icon/manifest links. Those are covered
+// by CSP `img-src 'self'` and `manifest-src 'self'` (ADR-0003 layer 1).
 const TAG_RE =
   /(<(?:script|link)\b[^>]*?\b(?:src|href)="(\/[^"]+\.(?:js|css|mjs|woff2?))"[^>]*?>)/g;
 

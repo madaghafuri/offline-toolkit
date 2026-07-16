@@ -101,6 +101,12 @@ describe('apply — ink validation', () => {
       apply(input, { ...TEXT_INK, tile: 'fancy' as never }),
     ).rejects.toThrow(MalformedInkError);
   });
+  it('rejects empty image bytes with MalformedInkError (ADR-0011)', async () => {
+    const input = await makePdf(1);
+    await expect(
+      apply(input, { ...IMAGE_INK, bytes: new Uint8Array(0) }),
+    ).rejects.toThrow(MalformedInkError);
+  });
 });
 
 // ---------- apply: PDF target (MIME dispatched to the pdf adapter) ----------
