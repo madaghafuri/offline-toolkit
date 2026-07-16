@@ -1,0 +1,221 @@
+import { useState } from 'react';
+import { Dropzone } from '../Dropzone.tsx';
+import { FileList } from '../FileList.tsx';
+import { useToolkitWorker } from '../../lib/useToolkitWorker.ts';
+import { downloadFile } from '../../lib/format.ts';
+import type { Ink, ImageInk, TextInk } from '../../modules/types.ts';
+import { hexToRgb } from '../../modules/types.ts';
+import { readFileAsDataURL } from '../../lib/format.ts';
+
+type InkKind = 'text' | 'image';
+
+export function WatermarkImageWorkbench() {
+  const [files, setFiles] = useState<File[]>([]);
+  const [inkKind, setInkKind] = useState<InkKind>('text');
+  const [content, setContent] = useState('CONFIDENTIAL');
+  const [fontFamily, setFontFamily] = useState('Arial');
+  const [fontSize, setFontSize] = useState(48);
+  const [color, setColor] = useState('#cc2222');
+  const [opacity, setOpacity] = useState(0.5);
+  const [rotation, setRotation] = useState(-45);
+  const [tile, setTile] = useState<'none' | 'diagonalRepeat' | 'gridRepeat'>('none');
+  const [imageBytes, setImageBytes] = useState<Uint8Array | null>(null);
+  const [imageMime, setImageMime] = useState<'image/png' | 'image/jpeg'>('image/png');
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+
+  const toolkit = useToolkitWorker();
+
+  function buildInk(): Ink {
+    if (inkKind === 'text') {
+      const ink: TextInk = {
+        kind: 'text',
+        content,
+        fontFamily,
+        fontWeight: 700,
+        fontSize,
+        color: hexToRgb(color),
+        opacity,
+        rotation,
+        position: { kind: 'preset', preset: 'center' },
+        padding: 24,
+        tile,
+      };
+      return ink;
+    }
+    if (!imageBytes) throw new Error('Pick an image first.');
+    const ink: ImageInk = {
+      kind: 'image',
+      bytes: imageBytes,
+      mimeType: imageMime,
+      opacity,
+      rotation,
+      position: { kind: 'preset', preset: 'center' },
+      scale: 0.2,
+      tile,
+    };
+    return ink;
+  }
+
+  async function pickStampImage(f: File) {
+    const bytes = new Uint8Array(await f.arrayBuffer());
+    setImageBytes(bytes);
+    setImageMime(f.type === 'image/jpeg' ? 'image/jpeg' : 'image/png');
+  }
+
+  function onRun() {
+    const input = files[0];
+    if (!input) return;
+    let ink: Ink;
+    try {
+      ink = buildInk();
+    } catch (e) {
+      toolkit.reset();
+      return;
+    }
+    toolkit.run(
+      { kind: 'watermark', input, ink },
+      {
+        onDone: (r) => {
+          if (r.kind === 'watermark') {
+            downloadFile(r.output, r.output.name);
+            URL.revokeObjectURL(previewUrl ?? '');
+            readFileAsDataURL(r.output).then((u) => setPreviewUrl(u));
+          }
+        },
+      },
+    );
+  }
+
+  return (
+    <main>
+      <header className="workbench" style={{ marginBottom: '0' }}>
+        <h1>Watermark image</h1>
+        <p>Stamp text or an image onto a single PNG / JPEG. The output stays on your device.</p>
+      </header>
+      <div className="workbench" style={{ marginTop: '1.2rem' }}>
+        <Dropzone
+          accept="image/*"
+          onFiles={(fs) => setFiles([...files, ...fs])}
+          hint="PNG / JPEG / WEBP — pick one image."
+          multiple={false}
+        />
+        <FileList
+          files={files.slice(0, 1)}
+          onRemove={(i) => setFiles(files.filter((_, j) => j !== i))}
+        />
+
+        <div className="panel">
+          <h2>Ink</h2>
+          <div className="row">
+            <label>Kind</label>
+            <select value={inkKind} onChange={(e) => setInkKind(e.target.value as InkKind)}>
+              <option value="text">Text</option>
+              <option value="image">Image stamp</option>
+            </select>
+          </div>
+          {inkKind === 'text' ? (
+            <>
+              <div className="row">
+                <label>Content</label>
+                <input value={content} onChange={(e) => setContent(e.target.value)} />
+              </div>
+              <div className="grid2">
+                <div className="row">
+                  <label>Font</label>
+                  <select value={fontFamily} onChange={(e) => setFontFamily(e.target.value)}>
+                    <option>Arial</option>
+                    <option>Inter</option>
+                    <option>Helvetica</option>
+                    <option>Courier New</option>
+                    <option>Georgia</option>
+                  </select>
+                </div>
+                <div className="row">
+                  <label>Size (px)</label>
+                  <input
+                    type="number"
+                    value={fontSize}
+                    min={4}
+                    max={400}
+                    onChange={(e) => setFontSize(parseInt(e.target.value, 10) || 48)}
+                  />
+                </div>
+                <div className="row">
+                  <label>Color</label>
+                  <input
+                    type="color"
+                    value={color}
+                    onChange={(e) => setColor(e.target.value)}
+                  />
+                </div>
+                <div className="row">
+                  <label>Tile</label>
+                  <select value={tile} onChange={(e) => setTile(e.target.value as typeof tile)}>
+                    <option value="none">None</option>
+                    <option value="diagonalRepeat">Diagonal</option>
+                    <option value="gridRepeat">Grid</option>
+                  </select>
+                </div>
+              </div>
+            </>
+          ) : (
+            <div className="row">
+              <label>Stamp image</label>
+              <input
+                type="file"
+                accept="image/png,image/jpeg"
+                onChange={(e) => e.target.files?.[0] && pickStampImage(e.target.files[0])}
+              />
+            </div>
+          )}
+          <div className="grid2">
+            <div className="row">
+              <label>Opacity: {Math.round(opacity * 100)}%</label>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={opacity}
+                onChange={(e) => setOpacity(parseFloat(e.target.value))}
+              />
+            </div>
+            <div className="row">
+              <label>Rotation: {rotation}°</label>
+              <input
+                type="range"
+                min={-180}
+                max={180}
+                step={1}
+                value={rotation}
+                onChange={(e) => setRotation(parseInt(e.target.value, 10))}
+              />
+            </div>
+          </div>
+        </div>
+
+        <div className="actions">
+          <button
+            className="primary"
+            disabled={!files.length || toolkit.running}
+            onClick={onRun}
+          >
+            {toolkit.running ? 'Working…' : 'Watermark'}
+          </button>
+          {toolkit.progress && (
+            <span className="result">
+              {toolkit.progress.done}/{toolkit.progress.total}
+            </span>
+          )}
+          {toolkit.error && <span className="error">Error: {toolkit.error}</span>}
+        </div>
+
+        {previewUrl && (
+          <div className="preview">
+            <img src={previewUrl} alt="Watermarked output preview" />
+          </div>
+        )}
+      </div>
+    </main>
+  );
+}

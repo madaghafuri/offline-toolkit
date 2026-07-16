@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>offline-toolkit</title>
+    <meta
+      name="description"
+      content="Watermark, split, and convert images and PDFs — entirely in your browser. Nothing leaves your device."
+    />
+    <!--
+      Strict CSP — the technical proof of ADR-0002's no-egress promise (ADR-0003).
+      connect-src 'none' is load-bearing: the browser itself blocks any runtime
+      network egress of user data. If you change this, update docs/adr/ADR-0003.md.
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self'; connect-src 'none'; manifest-src 'self'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'"
+    />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="stylesheet" href="/index.css" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

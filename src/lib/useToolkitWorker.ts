@@ -1,0 +1,107 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import ToolkitWorker from '../workers/toolkit.worker.ts?worker';
+import type { Ink, SplitSpec, PageSpec } from '../modules/types.ts';
+
+type Progress = { done: number; total: number };
+
+type Request =
+  | { kind: 'split'; input: File; spec: SplitSpec }
+  | { kind: 'imageToPdf'; input: File[]; spec: PageSpec }
+  | { kind: 'watermark'; input: File; ink: Ink };
+
+type Result =
+  | { kind: 'split'; outputs: File[] }
+  | { kind: 'imageToPdf'; output: File }
+  | { kind: 'watermark'; output: File };
+
+export interface ToolkitRunState {
+  running: boolean;
+  progress: Progress | null;
+  result: Result | null;
+  error: string | null;
+}
+
+export function useToolkitWorker() {
+  const workerRef = useRef<Worker | null>(null);
+  const idRef = useRef(1);
+  const pendingRef = useRef<{
+    id: number;
+    cb: (r: Result) => void;
+    err: (e: string) => void;
+    progress: (p: Progress) => void;
+  } | null>(null);
+
+  const [state, setState] = useState<ToolkitRunState>({
+    running: false,
+    progress: null,
+    result: null,
+    error: null,
+  });
+
+  useEffect(() => {
+    workerRef.current = new ToolkitWorker();
+    workerRef.current.onmessage = (e: MessageEvent) => {
+      const data = e.data;
+      const pending = pendingRef.current;
+      if (!pending || data.id !== pending.id) return;
+
+      if (data.ok && data.kind === 'progress') {
+        pending.progress(data.p);
+        return;
+      }
+      if (data.ok) {
+        let result: Result;
+        if (data.kind === 'split') result = { kind: 'split', outputs: data.outputs };
+        else if (data.kind === 'imageToPdf') result = { kind: 'imageToPdf', output: data.output };
+        else result = { kind: 'watermark', output: data.output };
+        setState({ running: false, progress: null, result, error: null });
+        pending.cb(result);
+        pendingRef.current = null;
+      } else {
+        setState({ running: false, progress: null, result: null, error: data.error });
+        pending.err(data.error);
+        pendingRef.current = null;
+      }
+    };
+    return () => {
+      workerRef.current?.terminate();
+      workerRef.current = null;
+    };
+  }, []);
+
+  const run = useCallback(
+    (
+      request: Request,
+      handlers: {
+        onDone: (r: Result) => void;
+        onProgress?: (p: Progress) => void;
+        onError?: (e: string) => void;
+      },
+    ) => {
+      if (!workerRef.current) return;
+      if (pendingRef.current) {
+        const e = 'busy';
+        handlers.onError?.(e);
+        setState({ running: false, progress: null, result: null, error: e });
+        return;
+      }
+      const id = idRef.current++;
+      pendingRef.current = {
+        id,
+        cb: handlers.onDone,
+        err: handlers.onError ?? (() => {}),
+        progress: handlers.onProgress ?? (() => {}),
+      };
+      setState({ running: true, progress: null, result: null, error: null });
+      const port = workerRef.current as unknown as Worker & { postMessage(m: unknown): void };
+      port?.postMessage({ id, ...request });
+    },
+    [],
+  );
+
+  const reset = useCallback(() => {
+    setState({ running: false, progress: null, result: null, error: null });
+  }, []);
+
+  return { ...state, run, reset };
+}
