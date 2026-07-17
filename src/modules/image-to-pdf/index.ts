@@ -1,8 +1,9 @@
-import { PDFDocument, StandardFonts } from 'pdf-lib';
+import { PDFDocument } from 'pdf-lib';
 import { ProcessingError, UnsupportedTargetError } from '../errors.ts';
 import type { PageSpec } from '../types.ts';
 import { sniffTarget } from '../../lib/mime.ts';
-import { fileFromBytes } from '../../lib/bytes.ts';
+import type { StorageSink } from '../../lib/storage-sink.ts';
+import { MemorySink } from '../../lib/storage-sink.ts';
 
 export type { PageSpec } from '../types.ts';
 
@@ -13,6 +14,7 @@ export interface ConvertProgress {
 
 export interface ConvertOptions {
   onProgress?: (p: ConvertProgress) => void;
+  sink?: StorageSink;
 }
 
 type Pt = [number, number];
@@ -30,10 +32,10 @@ export async function convert(
   opts: ConvertOptions = {},
 ): Promise<File> {
   if (input.length === 0) throw new ProcessingError('at least one image is required');
+  const sink = opts.sink ?? new MemorySink();
   const out = await PDFDocument.create();
   out.setCreator('offline-toolkit');
   out.setProducer('offline-toolkit (pdf-lib)');
-  const font = await out.embedFont(StandardFonts.Helvetica);
 
   let done = 0;
   for (const file of input) {
@@ -43,7 +45,7 @@ export async function convert(
         `ImageToPdf only accepts JPEG and PNG; got ${mime || 'unknown'} for ${file.name}`,
       );
     }
-    const bytes = new Uint8Array(await file.arrayBuffer());
+    const bytes = await sink.readAll(file);
     const img =
       mime === 'image/jpeg' ? await out.embedJpg(bytes) : await out.embedPng(bytes);
 
@@ -74,10 +76,9 @@ export async function convert(
     opts.onProgress?.({ done, total: input.length });
   }
 
-  void font;
   const data = await out.save();
   const name = makeName(input);
-  return fileFromBytes(data, name, 'application/pdf');
+  return sink.writeAll(data, name, 'application/pdf');
 }
 
 function sniffImageMimeByName(name: string): string {

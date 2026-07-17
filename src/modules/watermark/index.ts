@@ -20,16 +20,20 @@ import { watermarkRaster } from './adapters/raster.ts';
 export type { Ink } from '../types.ts';
 export { MalformedInkError, UnsupportedTargetError };
 
-export async function apply(input: File, ink: Ink): Promise<File> {
+export interface WatermarkOptions {
+  sink?: import('../../lib/storage-sink.ts').StorageSink;
+}
+
+export async function apply(input: File, ink: Ink, opts: WatermarkOptions = {}): Promise<File> {
   validateInk(ink);
   const target = sniff(input);
   switch (target) {
     case 'image':
       return watermarkRaster(input, ink);
     case 'pdf':
-      return watermarkPdf(input, ink);
+      return watermarkPdf(input, ink, opts);
     case 'docx':
-      return watermarkDocx(input, ink);
+      return watermarkDocx(input, ink, opts);
     default:
       throw new UnsupportedTargetError(
         `${input.name} (${input.type || 'unknown'}) — no watermark adapter`,

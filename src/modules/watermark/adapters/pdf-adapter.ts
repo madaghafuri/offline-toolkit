@@ -2,12 +2,22 @@ import { PDFDocument, StandardFonts, rgb, degrees } from 'pdf-lib';
 import type { Ink } from '../../types.ts';
 import { validateInk, resolvePosition, tilePlacements } from '../ink.ts';
 import { embedFont } from '../font-registry.ts';
-import { fileFromBytes } from '../../../lib/bytes.ts';
+import type { StorageSink } from '../../../lib/storage-sink.ts';
+import { MemorySink } from '../../../lib/storage-sink.ts';
+
+export interface PdfWatermarkOptions {
+  sink?: StorageSink;
+}
 
 // Watermark every page of a PDF with the given Ink (ADR-0009).
-export async function watermarkPdf(input: File, ink: Ink): Promise<File> {
+export async function watermarkPdf(
+  input: File,
+  ink: Ink,
+  opts: PdfWatermarkOptions = {},
+): Promise<File> {
   validateInk(ink);
-  const bytes = new Uint8Array(await input.arrayBuffer());
+  const sink = opts.sink ?? new MemorySink();
+  const bytes = await sink.readAll(input);
   const doc = await PDFDocument.load(bytes, { ignoreEncryption: true });
 
   // FontRegistry (ADR-0009): resolve the ink's fontFamily to a
@@ -96,7 +106,7 @@ export async function watermarkPdf(input: File, ink: Ink): Promise<File> {
   }
 
   const out = await doc.save();
-  return fileFromBytes(out, watermarkedName(input.name), 'application/pdf');
+  return sink.writeAll(out, watermarkedName(input.name), 'application/pdf');
 }
 
 function watermarkedName(name: string): string {

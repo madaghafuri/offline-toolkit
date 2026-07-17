@@ -3,7 +3,12 @@ import type { Ink, TextInk } from '../../types.ts';
 import { validateInk } from '../ink.ts';
 import { MalformedInkError } from '../../errors.ts';
 import { hexToRgb } from '../../types.ts';
-import { bytesToArrayBuffer } from '../../../lib/bytes.ts';
+import type { StorageSink } from '../../../lib/storage-sink.ts';
+import { MemorySink } from '../../../lib/storage-sink.ts';
+
+export interface DocxWatermarkOptions {
+  sink?: StorageSink;
+}
 
 // docx Watermark Adapter (ADR-0005c).
 //
@@ -32,10 +37,16 @@ const CONTENT_TYPES = '[Content_Types].xml';
 const DOC = 'word/document.xml';
 const RELS = 'word/_rels/document.xml.rels';
 
-export async function watermarkDocx(input: File, ink: Ink): Promise<File> {
+export async function watermarkDocx(
+  input: File,
+  ink: Ink,
+  opts: DocxWatermarkOptions = {},
+): Promise<File> {
   validateInk(ink);
+  const sink = opts.sink ?? new MemorySink();
 
-  const buf = await input.arrayBuffer();
+  const rawBytes = await sink.readAll(input);
+  const buf = rawBytes as unknown as ArrayBuffer;
   let zip: PizZip;
   try {
     zip = new PizZip(buf);
@@ -110,12 +121,13 @@ export async function watermarkDocx(input: File, ink: Ink): Promise<File> {
   const updatedDoc = injectHeaderReferences(docXml, rId);
   zip.file(DOC, updatedDoc);
 
-  const out = zip.generate({ type: 'arraybuffer', compression: 'DEFLATE' });
+  const out = zip.generate({ type: 'uint8array', compression: 'DEFLATE' });
   const basename = input.name.replace(/\.docx$/i, '');
-  const data = new Uint8Array(out as ArrayBuffer);
-  return new File([bytesToArrayBuffer(data)], `${basename}_watermarked.docx`, {
-    type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  });
+  return sink.writeAll(
+    out as Uint8Array,
+    `${basename}_watermarked.docx`,
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  );
 }
 
 function pickRid(zip: PizZip): string {
