@@ -33,11 +33,7 @@ export class MemorySink implements StorageSink {
   }
 }
 
-// Threshold above which the worker host should switch to OpfsSink.
-// ADR-0007 suggested 50 MB. Exported so the worker can choose.
-export const OPFS_THRESHOLD = 50 * 1024 * 1024;
-
-// Default sink used by the worker host when none is injected. For v1
-// this is always MemorySink; the worker will swap to OpfsSink once
-// that adapter is wired (ADR-0007 follow-up).
-export const DEFAULT_SINK: StorageSink = new MemorySink();
+// ADR-0007 suggested a 50 MB threshold above which the worker host
+// should switch to OpfsSink. That value is not exported yet — it
+// becomes a constant on the worker host when OpfsSink is wired. See
+// ADR-0007 follow-up.

@@ -1,4 +1,4 @@
-import { PDFDocument, StandardFonts, rgb, degrees } from 'pdf-lib';
+import { PDFDocument, rgb, degrees } from 'pdf-lib';
 import type { Ink } from '../../types.ts';
 import { validateInk, resolvePosition, tilePlacements } from '../ink.ts';
 import { embedFont } from '../font-registry.ts';
@@ -20,13 +20,11 @@ export async function watermarkPdf(
   const bytes = await sink.readAll(input);
   const doc = await PDFDocument.load(bytes, { ignoreEncryption: true });
 
-  // FontRegistry (ADR-0009): resolve the ink's fontFamily to a
-  // pdf-lib StandardFont via the internal FontRegistry seam. Text
-  // ink uses the mapped font; image ink embeds a built-in placeholder
-  // (never used for drawing, kept non-null for simpler typing).
+  // FontRegistry (ADR-0009): text ink resolves fontFamily via the
+  // FontRegistry seam. Image ink doesn't need a font at all.
   const font = ink.kind === 'text'
     ? await embedFont(doc, ink.fontFamily, ink.fontWeight)
-    : await doc.embedFont(StandardFonts.Helvetica);
+    : null;
 
   let watermarkImg: Awaited<ReturnType<typeof doc.embedJpg>> | undefined;
   if (ink.kind === 'image') {
@@ -47,16 +45,14 @@ export async function watermarkPdf(
 
     let placeholderW: number;
     let placeholderH: number;
-    if (ink.kind === 'text') {
-      const textW = font.widthOfTextAtSize(ink.content, ink.fontSize);
+    if (ink.kind === 'image') {
+      const img = watermarkImg!;
+      placeholderW = ink.scale * (img.width / w);
+      placeholderH = ink.scale * (img.height / h);
+    } else {
+      const textW = font!.widthOfTextAtSize(ink.content, ink.fontSize);
       placeholderW = textW / w;
       placeholderH = ink.fontSize / h;
-    } else {
-      const img = watermarkImg!;
-      const pageRelativeH = ink.scale * (img.height / h);
-      const pageRelativeW = ink.scale * (img.width / w);
-      placeholderW = pageRelativeW;
-      placeholderH = pageRelativeH;
     }
 
     const padding = ink.kind === 'text' ? ink.padding : 0;
@@ -81,7 +77,7 @@ export async function watermarkPdf(
         page.drawText(ink.content, {
           x,
           y,
-          font,
+          font: font!,
           size: ink.fontSize,
           color,
           opacity: ink.opacity,
