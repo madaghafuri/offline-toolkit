@@ -88,3 +88,21 @@ export function makeSplitName(srcName: string, start: number, end: number): stri
 export function sumPages(ranges: Array<[number, number]>): number {
   return ranges.reduce((acc, [s, e]) => acc + (e - s + 1), 0);
 }
+
+export async function merge(input: File[], opts: SplitOptions = {}): Promise<File> {
+  const mergedPdf = await PDFDocument.create();
+  const sink = opts.sink ?? new MemorySink();
+  const fileBuffers = await Promise.all(input.map(file => sink.readAll(file)));
+
+  for (const buffer of fileBuffers) {
+    const srcPdf = await PDFDocument.load(buffer, { ignoreEncryption: true });
+    const pageIndices = srcPdf.getPageIndices();
+    const copiedPages = await mergedPdf.copyPages(srcPdf, pageIndices);
+
+    copiedPages.forEach(page => mergedPdf.addPage(page));
+  }
+  const data = await mergedPdf.save();
+   
+  const output = await sink.writeAll(data, makeSplitName('merged', 1, 1), 'application/pdf')
+  return output;
+}

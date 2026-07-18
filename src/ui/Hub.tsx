@@ -42,6 +42,12 @@ const TOOLS: Tool[] = [
     desc: 'Slice a PDF into separate files by page ranges.',
   },
   {
+    to: '/merge-pdf',
+    icon: '📑',
+    title: 'Merge PDF',
+    desc: 'Combine multiple PDFs into one, reorder pages.',
+  },
+  {
     to: '/image-to-pdf',
     icon: '📄',
     title: 'Image → PDF',

@@ -10,12 +10,14 @@ type SplitProgress = { done: number; total: number };
 
 type InMsg =
   | { id: number; kind: 'split'; input: File; spec: SplitSpec }
+  | { id: number; kind: 'merge'; input: File[] }
   | { id: number; kind: 'imageToPdf'; input: File[]; spec: PageSpec }
   | { id: number; kind: 'watermark'; input: File; ink: Ink }
   | { id: number; kind: 'pdfPageCount'; input: File };
 
 type OutMsg =
   | { id: number; ok: true; kind: 'split'; outputs: File[] }
+  | { id: number; ok: true; kind: 'merge'; outputs: File }
   | { id: number; ok: true; kind: 'imageToPdf'; output: File }
   | { id: number; ok: true; kind: 'watermark'; output: File }
   | { id: number; ok: true; kind: 'pdfPageCount'; pageCount: number }
@@ -30,6 +32,13 @@ self.onmessage = async (e: MessageEvent<InMsg>) => {
         onProgress: (p) => post({ id: msg.id, ok: true, kind: 'progress', p }),
       });
       post({ id: msg.id, ok: true, kind: 'split', outputs });
+      return;
+    }
+    if (msg.kind === 'merge') {
+      const outputs = await PdfSplit.merge(msg.input, {
+        onProgress: (p) => post({ id: msg.id, ok: true, kind: 'progress', p})
+      });
+      post({ id: msg.id, ok: true, kind: 'merge', outputs });
       return;
     }
     if (msg.kind === 'imageToPdf') {

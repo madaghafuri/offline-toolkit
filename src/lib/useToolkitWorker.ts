@@ -6,11 +6,13 @@ type Progress = { done: number; total: number };
 
 type Request =
   | { kind: 'split'; input: File; spec: SplitSpec }
+  | { kind: 'merge'; input: File[] }
   | { kind: 'imageToPdf'; input: File[]; spec: PageSpec }
   | { kind: 'watermark'; input: File; ink: Ink };
 
 type Result =
   | { kind: 'split'; outputs: File[] }
+  | { kind: 'merge'; output: File }
   | { kind: 'imageToPdf'; output: File }
   | { kind: 'watermark'; output: File };
 
@@ -71,6 +73,7 @@ export function useToolkitWorker() {
       if (data.ok) {
         let result: Result;
         if (data.kind === 'split') result = { kind: 'split', outputs: data.outputs };
+        else if (data.kind === 'merge') result = { kind: 'merge', output: data.outputs };
         else if (data.kind === 'imageToPdf') result = { kind: 'imageToPdf', output: data.output };
         else result = { kind: 'watermark', output: data.output };
         setState({ running: false, progress: null, result, error: null });
